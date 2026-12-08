@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEON PINBALL: Midnight Circuit</title>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05050f;
+    font-family: "Arial Black", Arial, Helvetica, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; cursor: pointer; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+
+  /* Score block, top-left */
+  #scoreBlock { position: fixed; top: 16px; left: 18px; color: #fff; z-index: 4;
+    text-shadow: 0 0 18px rgba(255, 46, 166, 0.9), 0 2px 8px #000; pointer-events: none; }
+  #scoreBlock .label { font-size: 13px; letter-spacing: 4px; color: #ff2ea6; }
+  #score { font-size: 52px; line-height: 1; letter-spacing: 1px; }
+  #hiscore { font-size: 15px; letter-spacing: 2px; color: #9be9ff; margin-top: 4px;
+    text-shadow: 0 0 12px rgba(34, 230, 255, 0.8), 0 2px 6px #000; }
+
+  /* Mission lamps, top-centre */
+  #mission { position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; z-index: 4; pointer-events: none; }
+  .missionLamp { font-size: 14px; letter-spacing: 2px; color: #5a6a8a;
+    background: rgba(5, 8, 16, 0.8); border: 2px solid #2a3550; border-radius: 20px;
+    padding: 7px 14px; }
+  .missionLamp.active { color: #fff; border-color: #22e6ff;
+    box-shadow: 0 0 14px rgba(34, 230, 255, 0.7); }
+  .missionLamp.done { color: #14181f; background: #22e6ff; border-color: #22e6ff; }
+  .missionLamp.lit { color: #14181f; background: #ffd500; border-color: #ffd500;
+    box-shadow: 0 0 18px rgba(255, 213, 0, 0.9); animation: pulse 0.7s infinite alternate; }
+  @keyframes pulse { from { box-shadow: 0 0 10px rgba(255,213,0,0.6); }
+    to { box-shadow: 0 0 26px rgba(255,213,0,1); } }
+
+  /* Multiplier + balls, top-right */
+  #rightBlock { position: fixed; top: 16px; right: 18px; text-align: right; color: #fff;
+    z-index: 4; pointer-events: none; text-shadow: 0 2px 8px #000; }
+  #mult { font-size: 40px; color: #22e6ff;
+    text-shadow: 0 0 18px rgba(34, 230, 255, 0.9), 0 2px 8px #000; }
+  #mult.hot { color: #ffd500; text-shadow: 0 0 22px rgba(255, 213, 0, 1), 0 2px 8px #000; }
+  #multLabel { font-size: 12px; letter-spacing: 3px; color: #9be9ff; }
+  #balls { margin-top: 8px; display: flex; gap: 7px; justify-content: flex-end; }
+  .ballDot { width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #9aa4c0 55%, #4a5578);
+    box-shadow: 0 0 8px rgba(255,255,255,0.5); }
+  .ballDot.live { background: radial-gradient(circle at 35% 30%, #fff, #ffd500 55%, #ff9d00);
+    box-shadow: 0 0 12px rgba(255, 213, 0, 0.9); }
+  #ballLabel { font-size: 13px; letter-spacing: 2px; color: #fff; margin-top: 5px; }
+  #ballSave { margin-top: 8px; font-size: 14px; letter-spacing: 2px; color: #14181f;
+    background: #22e6ff; border-radius: 4px; padding: 4px 10px; display: none;
+    box-shadow: 0 0 16px rgba(34, 230, 255, 0.9); }
+  #ballSave.show { display: inline-block; }
+
+  /* Centre banner */
+  #banner { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.6);
+    color: #fff; font-size: 88px; letter-spacing: 2px; text-align: center;
+    text-shadow: 0 6px 0 rgba(0,0,0,0.35), 0 0 34px rgba(255,255,255,0.5), 0 10px 34px rgba(0,0,0,0.7);
+    opacity: 0; pointer-events: none; white-space: nowrap; z-index: 6; }
+  #banner .pts { display: block; font-size: 32px; letter-spacing: 6px; margin-top: 6px; }
+  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1);
+    transition: transform .16s ease-out, opacity .12s; }
+  #banner.ramp { color: #22e6ff; }
+  #banner.jackpot { color: #ffd500;
+    text-shadow: 0 6px 0 rgba(0,0,0,0.4), 0 0 44px rgba(255,213,0,1), 0 10px 34px rgba(0,0,0,0.7); }
+
+  /* Event ticker, bottom-left */
+  #ticker { position: fixed; left: 18px; bottom: 18px; max-width: 44vw; color: #e8ecf4;
+    font-family: Arial, sans-serif; font-size: 14.5px; line-height: 1.5; z-index: 4;
+    pointer-events: none; }
+  #ticker div { background: linear-gradient(90deg, rgba(5,8,16,0.92), rgba(5,8,16,0.55));
+    padding: 3px 10px; margin-top: 3px; border-left: 3px solid #ff2ea6; }
+
+  /* Hint, bottom-centre */
+  #hint { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); color: #fff;
+    font-family: Arial, sans-serif; font-weight: bold; font-size: 15px; letter-spacing: 1px;
+    text-shadow: 0 2px 8px #000; white-space: nowrap; z-index: 4; pointer-events: none; }
+
+  /* Plunger meter, bottom-right */
+  #plungerWrap { position: fixed; right: 18px; bottom: 18px; width: 220px; z-index: 4;
+    opacity: 0; transition: opacity .12s; pointer-events: none; }
+  #plungerWrap.show { opacity: 1; }
+  #plungerWrap .label { color: #ffd500; font-size: 13px; letter-spacing: 3px;
+    text-align: right; margin-bottom: 6px; text-shadow: 0 2px 6px #000; }
+  #plungerTrack { height: 18px; border: 2px solid rgba(255,255,255,0.75); border-radius: 5px;
+    background: rgba(0,0,0,0.55); overflow: hidden; }
+  #plungerFill { height: 100%; width: 0%;
+    background: linear-gradient(90deg, #22e6ff 0%, #ff2ea6 70%, #ffd500 100%); }
+
+  /* Title + end overlays */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; color: #fff;
+    background: radial-gradient(ellipse at 50% 40%, rgba(20, 6, 48, 0.35), rgba(3, 3, 12, 0.72));
+    cursor: pointer; }
+  .overlay.hidden { display: none; }
+  .overlay .kicker { font-size: 18px; letter-spacing: 8px; color: #22e6ff;
+    text-shadow: 0 0 16px rgba(34,230,255,0.9); }
+  .overlay h1 { font-size: 96px; line-height: 0.95; margin: 14px 0 4px; color: #ff2ea6;
+    text-shadow: 0 0 34px rgba(255,46,166,0.9), 0 6px 0 rgba(0,0,0,0.4); letter-spacing: 2px; }
+  .overlay h2 { font-size: 34px; letter-spacing: 10px; margin: 0 0 18px; color: #22e6ff;
+    text-shadow: 0 0 22px rgba(34,230,255,0.9); }
+  .overlay .start { font-size: 22px; letter-spacing: 3px; margin-top: 22px;
+    animation: blink 1.1s infinite alternate; }
+  @keyframes blink { from { opacity: 0.55; } to { opacity: 1; } }
+  .overlay .controls { font-family: Arial, sans-serif; font-size: 16px; line-height: 1.9;
+    color: #dfe6ff; margin-top: 8px; }
+  .overlay .controls b { color: #ffd500; }
+  .overlay .rules { font-family: Arial, sans-serif; font-size: 15px; color: #9be9ff;
+    letter-spacing: 1px; margin-top: 10px; }
+  #endScore { font-size: 84px; color: #ffd500; line-height: 1;
+    text-shadow: 0 0 34px rgba(255,213,0,0.9), 0 6px 0 rgba(0,0,0,0.4); }
+  #endBest { font-size: 24px; letter-spacing: 4px; color: #22e6ff; margin-top: 10px;
+    text-shadow: 0 0 18px rgba(34,230,255,0.9); }
+  #endDetail { font-family: Arial, sans-serif; font-size: 16px; color: #dfe6ff; margin-top: 14px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="status" aria-live="polite"></div>
+
+<div id="scoreBlock">
+  <div class="label">SCORE</div>
+  <div id="score">0</div>
+  <div id="hiscore">HI 0</div>
+</div>
+
+<div id="mission"></div>
+
+<div id="rightBlock">
+  <div id="multLabel">MULTIPLIER</div>
+  <div id="mult">x1</div>
+  <div id="balls"></div>
+  <div id="ballLabel">BALL 1</div>
+  <div id="ballSave">BALL SAVE</div>
+</div>
+
+<div id="banner"></div>
+<div id="ticker"></div>
+<div id="hint"></div>
+
+<div id="plungerWrap">
+  <div class="label">PLUNGER POWER</div>
+  <div id="plungerTrack"><div id="plungerFill"></div></div>
+</div>
+
+<div id="titleScreen" class="overlay">
+  <div class="kicker">WELCOME TO THE</div>
+  <h1>NEON<br>PINBALL</h1>
+  <h2>MIDNIGHT CIRCUIT</h2>
+  <div class="rules">LIGHT N-E-O-N &nbsp;·&nbsp; DROP ALL 5 TARGETS &nbsp;·&nbsp; HIT THE GOLD JACKPOT &nbsp;·&nbsp; 3 BALLS</div>
+  <div class="start">PRESS ENTER OR CLICK TO START</div>
+  <div class="controls">
+    <b>Z</b> / <b>←</b> left flipper &nbsp;·&nbsp; <b>M</b> / <b>→</b> right flipper &nbsp;·&nbsp; <b>SPACE</b> hold to charge the plunger, release to launch<br>
+    <b>A</b> / <b>D</b> nudge the table &nbsp;·&nbsp; mouse: click left / right half to flip, hold to launch
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="kicker">GAME OVER</div>
+  <div id="endScore">0</div>
+  <div id="endBest"></div>
+  <div id="endDetail"></div>
+  <div class="start">PRESS R OR CLICK TO PLAY AGAIN</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
